@@ -1,0 +1,19 @@
+BEGIN IMMEDIATE;
+ALTER TABLE countries ADD COLUMN visited_public INTEGER NOT NULL DEFAULT 0 CHECK(visited_public IN (0,1));
+ALTER TABLE cities ADD COLUMN map_lat REAL;
+ALTER TABLE cities ADD COLUMN map_lon REAL;
+ALTER TABLE trips ADD COLUMN published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1));
+CREATE TABLE trip_stops (
+ trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+ position INTEGER NOT NULL,
+ city_id INTEGER NOT NULL REFERENCES cities(id) ON DELETE RESTRICT,
+ PRIMARY KEY (trip_id, position)
+);
+CREATE TABLE events (
+ id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+ event_date TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+ trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL,
+ published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1))
+);
+PRAGMA user_version = 2;
+COMMIT;

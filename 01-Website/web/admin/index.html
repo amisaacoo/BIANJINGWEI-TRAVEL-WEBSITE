@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>档案管理 · 边境胃</title>
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="identity"><img src="/media/brand/dark.png" alt="边境胃"><span>档案管理</span></div>
+    <a href="/" target="_blank" rel="noopener">打开影像展厅</a>
+  </header>
+  <div class="admin-shell">
+    <aside class="sidebar">
+      <nav id="tabs" aria-label="后台功能">
+        <button type="button" data-tab="photos">照片库</button>
+        <button type="button" data-tab="records">旅行档案</button>
+        <button type="button" data-tab="stories">旅行故事</button>
+        <button type="button" data-tab="settings">网站设置</button>
+        <button type="button" data-tab="about">关于页</button>
+        <button type="button" data-tab="backup">备份与导出</button>
+      </nav>
+      <p id="environment"></p>
+    </aside>
+    <main class="workspace">
+      <div class="page-heading"><h1 id="heading">照片库</h1><p id="stats"></p></div>
+      <div id="status" role="status" aria-live="polite" hidden></div>
+      <section id="workspace" aria-labelledby="heading"></section>
+    </main>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" id="dismiss">关闭</button></div>
+    <div id="editor-body"></div>
+  </dialog>
+</body>
+</html>

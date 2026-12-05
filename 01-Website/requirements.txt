@@ -1,0 +1,2 @@
+# Python 3.12. HEIC on the Mac launchers is provided by the local runtime decoder.
+Pillow==13.0.0

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="路过世界，边境胃的旅行影像档案。">
+  <meta name="color-scheme" content="light dark">
+  <title>路过世界 · 边境胃 BIANJINGWEI</title>
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="shell" id="shell">
+    <header class="header">
+      <button type="button" class="brand" id="brand" aria-label="边境胃，回到初始视角">
+        <img class="logo-dark" src="/media/brand/dark.png" alt="">
+        <img class="logo-light" src="/media/brand/light.png" alt="">
+        <span>BIANJINGWEI</span>
+      </button>
+      <nav class="section" aria-label="网站导航">
+        <span aria-current="page"><i></i> EXPLORE <b>探索</b></span>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="text-button" id="filter-toggle" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span><span>筛选</span><strong id="filter-count" hidden></strong></button>
+        <button type="button" class="icon-button theme" id="theme" aria-label="切换深色主题" title="切换深色主题"><span data-icon="moon"></span></button>
+      </div>
+    </header>
+    <main class="stage" id="stage" tabindex="0" aria-label="无限影像画布。方向键移动，加号与减号缩放，零键复位。">
+      <div class="world" id="world">
+        <div class="intro" id="intro">
+          <p class="eyebrow"><i></i> 旅行影像档案 <span></span></p>
+          <h1>路过世界</h1>
+          <p class="english">ON THE ROAD<span>.</span></p>
+          <p class="intro-copy">边境胃的个人旅行影像档案。</p>
+        </div>
+      </div>
+      <div id="empty" class="empty" hidden><p id="empty-message">没有符合筛选条件的照片</p><button type="button" id="clear-empty" class="text-button">清除筛选</button></div>
+    </main>
+    <aside class="filter-panel" id="filters" aria-label="筛选照片" hidden>
+      <div class="panel-heading"><h2>筛选照片</h2><button type="button" id="filter-close" class="icon-button" aria-label="关闭筛选"><span data-icon="close"></span></button></div>
+      <form id="filter-form">
+        <label>国家<select name="country"><option value="">全部国家</option></select></label>
+        <label>城市<select name="city"><option value="">全部城市</option></select></label>
+        <label>年份<select name="year"><option value="">全部年份</option></select></label>
+        <label>主题<select name="theme"><option value="">全部主题</option></select></label>
+        <div class="filter-footer"><button type="reset" class="text-button">清除筛选</button><output id="match-count" aria-live="polite"></output></div>
+      </form>
+    </aside>
+    <footer class="footer">
+      <div class="guide"><span data-icon="move"></span><span class="desktop-guide"><span>拖动探索</span><i></i><span>滚轮缩放</span></span><span class="touch-guide"><span>拖动探索</span><i></i><span>双指缩放</span></span></div>
+      <div class="zoom-controls" aria-label="画布缩放控制">
+        <button type="button" class="icon-button" id="zoom-out" aria-label="缩小" title="缩小"><span data-icon="minus"></span></button>
+        <output id="zoom-value" aria-label="缩放比例">100%</output>
+        <button type="button" class="icon-button" id="zoom-in" aria-label="放大" title="放大"><span data-icon="plus"></span></button>
+        <button type="button" class="icon-button reset" id="reset" aria-label="重置视角" title="重置视角"><span data-icon="target"></span></button>
+      </div>
+      <div class="footer-right"><output id="photo-count" aria-live="polite"></output><button type="button" class="text-button" id="random" aria-label="随机探索" title="随机探索"><span data-icon="shuffle"></span><span class="random-label">随机探索</span></button></div>
+    </footer>
+  </div>
+  <dialog id="viewer" class="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-top">
+      <p class="viewer-index" id="viewer-index"></p>
+      <div class="viewer-actions">
+        <button type="button" class="icon-button" id="fullscreen" aria-label="进入全屏" title="进入全屏"><span data-icon="expand"></span></button>
+        <button type="button" class="icon-button" id="viewer-close" aria-label="关闭照片" title="关闭照片" autofocus><span data-icon="close"></span></button>
+      </div>
+    </div>
+    <div class="viewer-frame" id="viewer-frame"><img id="viewer-image" alt=""><div role="status" id="viewer-error" hidden>高清照片暂时无法加载</div></div>
+    <div class="viewer-bottom">
+      <div class="viewer-info">
+        <h2 id="viewer-title"></h2>
+        <p id="viewer-meta"></p>
+        <p id="viewer-description"></p>
+      </div>
+      <div class="viewer-navigation">
+        <button type="button" class="icon-button" id="previous" aria-label="上一张" title="上一张"><span data-icon="left"></span></button>
+        <button type="button" class="icon-button" id="next" aria-label="下一张" title="下一张"><span data-icon="right"></span></button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
