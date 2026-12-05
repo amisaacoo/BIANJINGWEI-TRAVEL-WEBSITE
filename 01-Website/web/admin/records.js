@@ -1,3 +1,6 @@
+import { photoPicker } from './photo-picker.js';
+import { countryCover } from './country-cover.js';
+import { galleryEditor } from './gallery-editor.js';
 import { api, button, choices, editor, el, field, formValues, notify, run, saveButton } from './helpers.js';
 
 const tables = {
@@ -5,7 +8,6 @@ const tables = {
   cities: {name:'城市', label:'城市名称', field:'name'},
   trips: {name:'旅行记录', label:'旅行标题', field:'title'},
   albums: {name:'相册', label:'相册标题', field:'title'},
-  events: {name:'时间轴事件', label:'事件标题', field:'title'},
   stories: {name:'故事', label:'故事标题', field:'title'},
 };
 
@@ -15,7 +17,7 @@ export async function records(panel, refresh, initial = 'countries') {
   const nav = el('nav', {class:'record-tabs', 'aria-label':'档案类型'});
   const content = el('div');
   if (initial !== 'stories') {
-    for (const key of ['countries','cities','trips','albums','events']) {
+    for (const key of ['countries','cities','trips','albums']) {
       const tab = button(tables[key].name, () => { table = key; display(); });
       tab.dataset.key = key;
       nav.append(tab);
@@ -32,10 +34,12 @@ export async function records(panel, refresh, initial = 'countries') {
       const heading = record[section.field];
       const code = table === 'countries' && /^[A-Z]{2}$/.test(record.code) ?
         String.fromCodePoint(...[...record.code].map(c => c.codePointAt(0) + 127397)) + ' ' : '';
-      const detail = [record.event_date, record.start_date, record.end_date].filter(Boolean).join(' 至 ');
-      const status = table === 'stories' ? (record.published ? '已发布到本机' : '草稿') : detail;
+      const detail = [record.start_date, record.end_date].filter(Boolean).join(' 至 ');
+      const status = table === 'stories' ? (record.published ? '已发布到本机' : '草稿') :
+        table==='countries' ? [record.english_name,record.exhibit_visible?'':'已隐藏'].filter(Boolean).join(' · ') : detail;
+      const arrange = button('长廊编排',()=>run(()=>galleryEditor(record),arrange));
       return el('li', {}, el('strong', {}, code + heading), status ? el('small', {}, status) : null,
-        button('编辑', () => openForm(table, record)),
+        table==='countries' ? arrange : null, button('编辑', () => openForm(table, record)),
         button('删除', () => deleteRecord(table, record), 'danger'));
     });
     content.replaceChildren(create, el('ul', {class:'row-list'},
@@ -54,25 +58,28 @@ export async function records(panel, refresh, initial = 'countries') {
     field(form, section.label, section.field, previous[section.field], {required:true, maxlength:150, wide:true});
     const select = (label, name, records, required = false) =>
       field(form, label, name, previous[name], {required, choices:choices(records, required ? '请选择' : '未设置')});
-    if (target === 'countries') field(form, '国家代码（例如 JP）', 'code', previous.code, {maxlength:2, pattern:'[A-Za-z]{2}'});
-    if (target === 'countries') field(form, '在世界足迹中标记为到访', 'visited_public', previous.visited_public, {type:'checkbox'});
+    if (target === 'countries') {
+      field(form,'英文国名（留空时按国家代码显示）','english_name',previous.english_name,{maxlength:150});
+      field(form,'国家代码（例如 JP）','code',previous.code,{maxlength:2,pattern:'[A-Za-z]{2}'});
+      field(form,'展览日期说明（可留空）','exhibit_dates',previous.exhibit_dates,{maxlength:150});
+      field(form,'展示顺序（数字小的靠前）','exhibit_position',previous.exhibit_position??0,
+        {type:'number',min:-10000,max:10000,required:true});
+      field(form,'在国家档案和世界足迹显示','exhibit_visible',previous.exhibit_visible??true,{type:'checkbox'});
+      field(form,'在世界足迹中标记为到访','visited_public',previous.visited_public,{type:'checkbox'});
+    }
     if (target === 'cities') {
       field(form, '地图纬度（可留空）', 'map_lat', previous.map_lat, {type:'number', min:-90, max:90, step:'any'});
       field(form, '地图经度（可留空）', 'map_lon', previous.map_lon, {type:'number', min:-180, max:180, step:'any'});
+      field(form, '在前台地图展示此坐标', 'map_public', previous.map_public, {type:'checkbox', wide:true});
     }
-    if (['cities','trips','stories'].includes(target)) select('国家', 'country_id', data.countries, target !== 'stories');
-    if (['albums','stories'].includes(target)) select('城市', 'city_id', data.cities, false);
+    if (['cities','trips','stories'].includes(target)) select(target === 'stories' ? '主国家' : '国家', 'country_id', data.countries, target !== 'stories');
+    if (['albums','stories'].includes(target)) select(target === 'stories' ? '主城市' : '城市', 'city_id', data.cities, false);
     let readStops = () => [];
     if (target === 'trips') {
       field(form, '开始日期', 'start_date', previous.start_date, {type:'date'});
       field(form, '结束日期', 'end_date', previous.end_date, {type:'date'});
       field(form, '公开展示这次旅行和路线', 'published', previous.published, {type:'checkbox', wide:true});
       readStops = routeEditor(form, data.cities, previous.stops || []);
-    }
-    if (target === 'events') {
-      field(form, '事件日期', 'event_date', previous.event_date, {type:'date', required:true});
-      select('关联旅行', 'trip_id', data.trips);
-      field(form, '显示在时间轴', 'published', previous.published, {type:'checkbox', wide:true});
     }
     if (target === 'albums') select('旅行记录', 'trip_id', data.trips);
     if (target === 'stories') {
@@ -81,11 +88,27 @@ export async function records(panel, refresh, initial = 'countries') {
       field(form, '故事正文', 'body', previous.body, {type:'textarea', wide:true, rows:8, maxlength:50000});
       field(form, '发布到本机故事页', 'published', previous.published, {type:'checkbox', wide:true});
     } else {
-      field(form, target === 'events' ? '事件说明' : '介绍', 'description', previous.description, {type:'textarea', wide:true, maxlength:5000});
+      field(form, '介绍', 'description', previous.description, {type:'textarea', wide:true, maxlength:5000});
     }
-    if (['countries','albums','stories'].includes(target)) addPhotoPicker(form, target === 'stories' ? 'photo_id' : 'cover_id', previous, target);
+    if (target==='countries') countryCover(form,previous);
+    if (['albums','stories'].includes(target)) addPhotoPicker(form, target === 'stories' ? 'photo_id' : 'cover_id', previous, target);
+    const picked = ['countries','cities'].includes(target) ? photoPicker(form,{
+      label:'地图精选照片', multiple:true, ids:previous.featured || [],
+      scope:()=> previous.id ? {[target==='countries'?'country_id':'city_id']:previous.id} : {},
+    }) : null;
+    if (target === 'stories') {
+      multi(form,'关联国家','country_ids',data.countries,previous.country_ids);
+      multi(form,'关联城市','city_ids',data.cities,previous.city_ids);
+      multi(form,'关联旅行','trip_ids',data.trips,previous.trip_ids);
+    }
     saveButton(form, async () => {
-      await api(`records/${target}${previous.id ? '/' + previous.id : ''}`, {...formValues(form), stops:readStops()});
+      const data = {...formValues(form), stops:readStops()};
+      for (const item of form.querySelectorAll('select[multiple]')) {
+        data[item.name] = [...item.selectedOptions].map(option=>option.value);
+      }
+      if (picked) data.featured = picked();
+      for (const input of form.querySelectorAll('[data-photo-field]')) data[input.name] = input.readPhoto();
+      await api(`records/${target}${previous.id ? '/' + previous.id : ''}`,data);
       await update();
       close();
       notify(`${section.name}已保存。`);
@@ -104,29 +127,20 @@ export async function records(panel, refresh, initial = 'countries') {
   display();
 }
 
-export function addPhotoPicker(form, name, previous, target) {
-  const wrapper = el('div', {class:'wide'});
-  const value = el('input', {type:'hidden', name, value:previous[name] || ''});
-  const label = el('span', {}, previous[name] ? '已设置照片' : '尚未选择照片');
-  const options = el('select', {'aria-label':'选取要关联的照片', hidden:true});
-  const criteria = el('input', {type:'search', placeholder:'按照片标题搜索', 'aria-label':'搜索照片'});
-  async function search() {
-    const data = await api(`photos?${new URLSearchParams({q:criteria.value})}`);
-    options.replaceChildren(...choices(data.items, '请选择照片').map(([id,title]) => el('option', {value:id}, title)));
-    options.hidden = false;
-  }
-  options.onchange = () => {
-    if (!options.value) return;
-    value.value = options.value;
-    label.textContent = options.selectedOptions[0].textContent;
-  };
-  criteria.addEventListener('keydown', event => {
-    if (event.key === 'Enter') { event.preventDefault(); run(search); }
-  });
-  const clear = button('取消关联', () => { value.value = ''; label.textContent = '尚未选择照片'; options.value = ''; });
-  wrapper.append(el('h3', {}, target === 'stories' ? '关联照片' : '设置封面'), label, value,
-    el('div', {class:'toolbar'}, criteria, button('查找照片', () => run(search)), options, clear));
-  form.append(wrapper);
+function multi(form,label,name,records,selected=[]) {
+  const values=new Set(selected.map(String));
+  const input=el('select',{name,multiple:true,size:Math.min(6,Math.max(2,records.length))},
+    records.map(record=>el('option',{value:record.id},record.title||record.name)));
+  for(const option of input.options) option.selected=values.has(option.value);
+  form.append(el('label',{class:'field'},label,input,el('small',{class:'muted'},'按住 Command 可多选。')));
+}
+
+export function addPhotoPicker(form,name,previous,target) {
+  const read=photoPicker(form,{label:target==='stories'?'关联照片':'设置封面',ids:[previous[name]]});
+  const holder=el('input',{type:'hidden',name,'data-photo-field':''});
+  holder.readPhoto=()=>read()[0]||'';
+  form.addEventListener('submit',()=>{holder.value=holder.readPhoto();},true);
+  form.append(holder);
 }
 
 function routeEditor(form, cities, ids) {

@@ -1,0 +1,79 @@
+body.showing-country-exhibit { --exhibit-type: "Baskerville", "Iowan Old Style", Georgia, "Songti SC", serif; }
+body.showing-country-exhibit .travel-footer { display:none; }
+.travel.country-exhibit {
+  width:min(1640px,100%); min-height:calc(100svh - 75px);
+  margin:0 auto; padding:clamp(21px,4.1vh,48px) 0 18px;
+}
+.exhibit-top,.exhibit-controls { width:calc(100% - clamp(38px,9vw,145px)); margin:0 auto; display:flex; align-items:center; justify-content:space-between; }
+.travel .exhibit-heading { font-size:13px; font-weight:600; line-height:1.4; letter-spacing:.10em; margin:0; color:var(--muted); }
+.exhibit-index { position:relative; z-index:3; }
+.exhibit-index summary { cursor:pointer; min-height:40px; display:flex; align-items:center; gap:9px; color:var(--ink); font-size:13px; list-style:none; }
+.exhibit-index summary::after { content:"＋"; color:var(--muted); }
+.exhibit-index[open] summary::after { content:"−"; }
+.exhibit-index-panel { position:absolute; right:0; top:100%; width:min(295px,calc(100vw - 42px)); padding:9px 16px; border:1px solid var(--line); background:var(--paper); box-shadow:0 12px 24px var(--shadow); }
+.exhibit-index ul { padding:0; margin:0; max-height:52vh; overflow:auto; list-style:none; }
+.exhibit-index input { width:100%; background:var(--surface); border:1px solid var(--line); padding:7px 8px; font:inherit; color:var(--ink); }
+.exhibit-index-entry { width:100%; text-align:left; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; min-height:40px; font-size:14px; }
+.exhibit-index-entry small { color:var(--muted); }
+.exhibit-index-entry[aria-pressed=true] span, .exhibit-index-entry:hover { color:var(--accent); }
+.travel .exhibit-index-empty { padding:10px 0 3px; margin:0; font-size:13px; }
+.exhibit-view {
+  --frame:clamp(290px,55vh,575px);
+  --primary:min(55vw,780px,calc(var(--frame) * var(--hero-ratio,1.3)));
+  --secondary:min(24vw,316px);
+  --space:clamp(14px,2vw,32px);
+  --pitch:calc((var(--primary) + var(--secondary)) / 2 + var(--space));
+  --bias:0px;
+  position:relative; overflow:hidden; isolation:isolate;
+  height:calc(var(--frame) + clamp(164px,21vh,209px)); touch-action:pan-y; user-select:none;
+}
+.exhibit-view[data-pair=next] { --bias:clamp(-128px,-7vw,-40px); }
+.exhibit-view[data-pair=previous] { --bias:clamp(40px,7vw,128px); }
+.exhibit-view[data-count=pair] { --secondary:min(22vw,290px); }
+.exhibit-view:focus-visible { outline-offset:-4px; }
+.exhibit-strip { position:absolute; inset:0; }
+.exhibit-slide {
+  position:absolute; top:calc(26px + var(--frame) * .14); left:calc(50% + var(--bias)); z-index:1; display:block;
+  min-width:0; width:var(--secondary);
+  transform:translate3d(calc(-50% + var(--pitch) * var(--slot) + var(--drag-x,0px)),0,0);
+  color:var(--ink); text-decoration:none; cursor:grab;
+  transition:transform .52s var(--ease-out),width .52s var(--ease-out),top .52s var(--ease-out),opacity .32s;
+  -webkit-tap-highlight-color:transparent;
+}
+.exhibit-slide[aria-current] { top:26px; z-index:2; width:var(--primary); cursor:pointer; }
+.exhibit-slide[aria-hidden] { opacity:0; pointer-events:none; }
+.exhibit-dragging .exhibit-slide { transition:none; cursor:grabbing; }
+.exhibit-art { height:calc(var(--frame) * .80); background:var(--surface); overflow:hidden; transition:height .52s var(--ease-out); }
+.exhibit-view[data-count=pair] .exhibit-slide:not([aria-current]) .exhibit-art { height:calc(var(--frame) * .73); }
+.exhibit-slide[aria-current] .exhibit-art { height:var(--frame); }
+.exhibit-art img { width:100%; height:100%; display:block; object-fit:cover; pointer-events:none; }
+.exhibit-art-empty { background:none; border-block-end:1px solid var(--line); }
+.exhibit-caption { margin-top:clamp(9px,1.7vw,22px); }
+.travel .exhibit-caption h2 {
+  color:var(--muted); font:400 clamp(22px,3.6vw,44px)/.97 var(--exhibit-type); letter-spacing:-.035em; margin:0;
+  overflow-wrap:anywhere;
+}
+.travel .exhibit-slide[aria-current] h2 { font-size:clamp(46px,7.25vw,110px); color:var(--ink); }
+.travel .exhibit-slide:hover:not([aria-current]) h2 { color:var(--ink); }
+.travel .exhibit-caption p { font-size:clamp(10px,1.3vw,13px); line-height:1.35; letter-spacing:.06em; margin:8px 0 0; }
+.exhibit-controls { min-height:47px; }
+.travel .exhibit-guide { margin:0; color:var(--muted); font-size:12px; }
+.exhibit-state { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.exhibit-arrows { display:flex; gap:10px; margin-left:auto; }
+.exhibit-arrow { width:43px; min-height:40px; font-size:19px; line-height:1; border-bottom:1px solid var(--line); }
+.exhibit-arrow:hover:enabled { border-color:var(--accent); }
+.exhibit-empty { padding:23px max(19px,5vw); }
+@media (max-width:720px) {
+  .travel.country-exhibit { min-height:calc(100svh - 78px); padding-top:15px; }
+  .exhibit-view {
+    --frame:clamp(238px,54svh,440px); --primary:min(84vw,calc(var(--frame) * var(--hero-ratio,1.3)));
+    --secondary:50vw; --space:12px; height:calc(var(--frame) + 114px);
+  }
+  .exhibit-view[data-pair] { --bias:0px; }
+  .exhibit-view[data-count=pair] { --secondary:50vw; }
+  .exhibit-slide[aria-current] { top:18px; }
+  .travel .exhibit-guide { font-size:11px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .exhibit-slide,.exhibit-art { transition:none; }
+}

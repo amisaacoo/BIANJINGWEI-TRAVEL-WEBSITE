@@ -1,12 +1,15 @@
-import './ui.js';
+import { setIcon } from './ui.js';
 import { loadSite, watchArchiveChange } from './site.js';
 import { attachViewer } from './viewer.js';
-import { createLayout } from './layout.js';
+import { createLayout, projectPlane, tourPlanes, TOUR_RATE, TOUR_START } from './layout.js';
 
 const byId = id => document.getElementById(id);
 const stage = byId('stage');
 const world = byId('world');
+const depths = [...world.querySelectorAll('.depth')];
 const form = byId('filter-form');
+const filterPanel = byId('filters');
+const tourControl = byId('tour-toggle');
 const viewer = byId('viewer');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const mobileMode = matchMedia('(max-width: 740px)');
@@ -18,6 +21,11 @@ let filtered = [];
 let layout = createLayout(mobileMode.matches);
 let home = { x: 0, y: 0, scale: 1 };
 let camera = { ...home };
+let travel = TOUR_START;
+let depthGoal = null;
+let tourChoice;
+let holdUntil = 0;
+let holdTimer;
 let tween = null;
 let velocity = { x: 0, y: 0 };
 let lastTick = 0;
@@ -29,6 +37,8 @@ const pointers = new Map();
 let gesture = null;
 let focusTimer = 0;
 let focusOrigin = null;
+let focusReturn = null;
+const economy = navigator.connection?.saveData || (navigator.deviceMemory || 8) <= 2;
 let lastRandom = null;
 let loaded = false;
 loadSite('explore').catch(() => {});
@@ -37,12 +47,48 @@ function schedule() {
   if (!frame) frame = requestAnimationFrame(draw);
 }
 
+function tourEnabled() {
+  return tourChoice ?? !reduceMotion.matches;
+}
+
+function canTour(now) {
+  return tourEnabled() && filtered.length > 0 && now >= holdUntil && !document.hidden
+    && !viewer.open && filterPanel.hidden && !focusTimer && !gesture
+    && !document.activeElement?.matches('.photo:focus-visible');
+}
+
+function syncTourControl() {
+  const playing = tourEnabled();
+  const label = playing ? '暂停漫游' : '继续漫游';
+  tourControl.setAttribute('aria-label', label);
+  tourControl.title = label;
+  tourControl.querySelector('.tour-label').textContent = label;
+  setIcon(tourControl.firstElementChild, playing ? 'pause' : 'play');
+  tourControl.disabled = !filtered.length;
+}
+
+function holdTour() {
+  holdUntil = performance.now() + 1100;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(schedule, 1120);
+}
+
+tourControl.onclick = () => {
+  tourChoice = !tourEnabled();
+  if (tourChoice) holdUntil = 0;
+  syncTourControl();
+  schedule();
+};
+stage.addEventListener('focusout', schedule);
+document.addEventListener('visibilitychange', () => { lastTick = 0; schedule(); });
+
 function createCard(card) {
   const { photo, key, x, y, w, h } = card;
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'photo';
   button.dataset.key = key;
+  button.dataset.plane = card.serial;
   button.dataset.photo = photo.id;
   button.setAttribute('aria-label', `查看照片：${photo.title}`);
   Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
@@ -66,6 +112,34 @@ function createCard(card) {
   return button;
 }
 
+function planeCards(pose, plane, view, margin) {
+  const {x,y,scale} = view;
+  const ratio = pose.scale / home.scale;
+  const density = ratio < .63 ? .56 : ratio < .82 ? .78 : 1;
+  const budget = economy || mobileMode.matches ? 11 : 15;
+  return layout.visible(filtered, {
+    left: (-x - margin) / scale, top: (-y - margin) / scale,
+    right: (width + margin - x) / scale, bottom: (height + margin - y) / scale,
+  }, plane, budget, density);
+}
+
+function cardPresence(card, bounds, foreground, scale) {
+  let covered = 0;
+  let presence = 1;
+  const {left, top, right, bottom} = bounds;
+  for (const near of foreground) {
+    const overlapX = Math.max(0, Math.min(right, near.right) - Math.max(left, near.left));
+    const overlapY = Math.max(0, Math.min(bottom, near.bottom) - Math.max(top, near.top));
+    if (near.serial < card.serial) covered += overlapX * overlapY * near.presence;
+    if (near.id === card.photo.id) {
+      const distance = Math.hypot((left + right - near.left - near.right) / 2, (top + bottom - near.top - near.bottom) / 2);
+      const gap = Math.max(76 * scale, (Math.max(right-left, bottom-top) + Math.max(near.right-near.left, near.bottom-near.top)) * .37);
+      presence = Math.min(presence, clamp((distance / gap - .76) / .36, 0, 1));
+    }
+  }
+  return Math.min(presence, clamp((.93 - covered / ((right-left) * (bottom-top))) / .31, 0, 1));
+}
+
 function draw(now) {
   frame = 0;
   const elapsed = lastTick ? Math.min(now - lastTick, 32) : 16;
@@ -77,54 +151,68 @@ function draw(now) {
       camera[prop] = tween.from[prop] + (tween.to[prop] - tween.from[prop]) * ease;
     }
     if (progress === 1) tween = null;
+  } else if (depthGoal !== null) {
+    const gap = depthGoal - travel;
+    travel += gap * (1 - Math.exp(-elapsed / 112));
+    if (Math.abs(gap) < .006) { travel = depthGoal; depthGoal = null; }
   } else if (!gesture && Math.hypot(velocity.x, velocity.y) > .012) {
     camera.x += velocity.x * elapsed;
     camera.y += velocity.y * elapsed;
     const friction = Math.exp(-elapsed / 135);
     velocity.x *= friction;
     velocity.y *= friction;
+  } else if (canTour(now)) {
+    travel += elapsed * TOUR_RATE;
   }
   const { x, y, scale } = camera;
   world.style.transform = `translate3d(${x}px,${y}px,0) scale(${scale})`;
-  stage.style.setProperty('--grid-x', `${x % 24}px`);
-  stage.style.setProperty('--grid-y', `${y % 24}px`);
-
-  const margin = 120;
-  const bounds = { left: (-x - margin) / scale, top: (-y - margin) / scale, right: (width - x + margin) / scale, bottom: (height - y + margin) / scale };
-  const cards = layout.visible(filtered, bounds);
-  const retained = new Set(cards.map(card => card.key));
-  for (const [key, node] of mounted) {
+  const retained = new Set();
+  const foreground = [];
+  for (const [index, plane] of tourPlanes(travel, mobileMode.matches).entries()) {
+    const depth = depths[plane.slot];
+    const view = projectPlane(camera, plane, width, height);
+    depth.style.zIndex = depths.length - index;
+    depth.style.transform = `translate3d(${(view.x - x) / scale}px,${(view.y - y) / scale}px,0) scale(${plane.factor})`;
+    for (const card of planeCards(camera, plane, view, economy ? 55 : 108)) {
+      retained.add(card.key);
+      const bounds = {left: card.x*view.scale+view.x, top: card.y*view.scale+view.y,
+        right: (card.x+card.w)*view.scale+view.x, bottom: (card.y+card.h)*view.scale+view.y};
+      const presence = cardPresence(card, bounds, foreground, view.scale) * plane.opacity;
+      if (presence > .15) foreground.push({...bounds, id:card.photo.id, serial:plane.serial, presence});
+      let node = mounted.get(card.key)?.node;
+      if (!node) {
+        if (presence <= .02) continue;
+        node = createCard(card);
+        mounted.set(card.key, {node,card});
+        depth.append(node);
+      }
+      node.style.opacity = presence.toFixed(2);
+      node.style.visibility = presence <= .08 ? 'hidden' : '';
+      const visible = presence > .15 && bounds.left < width && bounds.right > 0 && bounds.top < height && bounds.bottom > 0;
+      if (!visible && document.activeElement === node) stage.focus({ preventScroll: true });
+      node.tabIndex = visible ? 0 : -1;
+      if (!economy && visible && card.photo.medium && Math.max(card.w, card.h) * view.scale * devicePixelRatio > 600) {
+        const image = node.firstElementChild;
+        if (!image.src.endsWith(card.photo.medium)) image.src = card.photo.medium;
+      }
+    }
+  }
+  for (const [key, {node}] of mounted) {
     if (!retained.has(key)) {
       if (document.activeElement === node) stage.focus({ preventScroll: true });
       node.remove();
       mounted.delete(key);
     }
   }
-  for (const card of cards) {
-    let node = mounted.get(card.key);
-    if (!node) {
-      node = createCard(card);
-      mounted.set(card.key, node);
-      world.append(node);
-    }
-    const visible = card.x * scale + x < width && (card.x + card.w) * scale + x > 0
-      && card.y * scale + y < height && (card.y + card.h) * scale + y > 0;
-    if (!visible && document.activeElement === node) stage.focus({ preventScroll: true });
-    node.tabIndex = visible ? 0 : -1;
-    if (visible && card.photo.medium && card.w * scale * devicePixelRatio > 740) {
-      const image = node.firstElementChild;
-      if (!image.src.endsWith(card.photo.medium)) image.src = card.photo.medium;
-    }
-  }
   const zoom = Math.round(scale / home.scale * 100);
   const zoomValue = byId('zoom-value');
   if (zoomValue.value !== `${zoom}%`) zoomValue.value = `${zoom}%`;
-  if (tween || (!gesture && Math.hypot(velocity.x, velocity.y) > .012)) schedule();
+  if (tween || depthGoal !== null || canTour(now) || (!gesture && Math.hypot(velocity.x, velocity.y) > .012)) schedule();
   else lastTick = 0;
 }
 
 function clearCards() {
-  mounted.forEach(node => node.remove());
+  mounted.forEach(({node}) => node.remove());
   mounted.clear();
 }
 
@@ -158,8 +246,10 @@ function measure() {
 
 function stopMotion() {
   tween = null;
+  depthGoal = null;
   velocity = { x: 0, y: 0 };
   clearTimeout(focusTimer);
+  focusTimer = 0;
 }
 function animate(to, duration = 320) {
   stopMotion();
@@ -167,21 +257,33 @@ function animate(to, duration = 320) {
   else tween = { from: { ...camera }, to, start: performance.now(), duration };
   schedule();
 }
-function scaledAt(from, nextScale, x = width / 2, y = height / 2) {
+function scaledAt(from, nextScale, x = width / 2, y = height / 2, serial) {
   const scale = clamp(nextScale, home.scale * .48, home.scale * 3.2);
   const ratio = scale / from.scale;
-  return { x: x - (x - from.x) * ratio, y: y - (y - from.y) * ratio, scale };
+  const plane = tourPlanes(travel, mobileMode.matches).find(plane=>plane.serial === serial);
+  const view = plane ? projectPlane(from,plane,width,height) : from;
+  const factor = plane?.factor ?? 1;
+  return { x: from.x + (x - view.x) * (1 - ratio) / factor,
+    y: from.y + (y - view.y) * (1 - ratio) / factor, scale };
 }
 function zoomBy(factor) {
+  holdTour();
   const from = tween?.to ?? camera;
   animate(scaledAt(from, from.scale * factor), 190);
 }
 
-byId('reset').onclick = byId('brand').onclick = () => animate(home);
+function resetView() {
+  holdTour();
+  travel = TOUR_START;
+  animate(home);
+}
+byId('reset').onclick = byId('brand').onclick = resetView;
 byId('zoom-in').onclick = () => zoomBy(1.24);
 byId('zoom-out').onclick = () => zoomBy(1 / 1.24);
 measure();
 new ResizeObserver(measure).observe(stage);
+reduceMotion.addEventListener('change', () => { syncTourControl(); schedule(); });
+syncTourControl();
 
 function localPoint(event) {
   const box = stage.getBoundingClientRect();
@@ -189,10 +291,19 @@ function localPoint(event) {
 }
 stage.addEventListener('wheel', event => {
   event.preventDefault();
-  const point = localPoint(event);
+  holdTour();
   const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1);
+  if (!event.ctrlKey) {
+    const pending = (depthGoal ?? travel) - travel;
+    stopMotion();
+    depthGoal = travel + clamp(pending + clamp(delta, -200, 200) * .005, -3, 3);
+    schedule();
+    return;
+  }
+  const point = localPoint(event);
   const from = tween?.to ?? camera;
-  animate(scaledAt(from, from.scale * Math.exp(-clamp(delta, -230, 230) * .00165), point.x, point.y), 150);
+  const serial = Number(event.target.closest('.photo')?.dataset.plane);
+  animate(scaledAt(from, from.scale * Math.exp(-clamp(delta, -230, 230) * .00165), point.x, point.y, serial), 150);
 }, { passive: false });
 
 function pair() {
@@ -203,6 +314,7 @@ stage.addEventListener('pointerdown', event => {
   if (event.button !== 0 || pointers.size >= 2) return;
   const point = localPoint(event);
   stopMotion();
+  holdTour();
   stage.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, point);
   if (pointers.size === 2) {
@@ -250,10 +362,11 @@ function release(event) {
   }
   const { target, moved, time } = gesture;
   gesture = null;
+  holdTour();
   stage.classList.remove('is-grabbing');
   if (event.type !== 'pointerup' || reduceMotion.matches || event.timeStamp - time > 100) velocity = { x: 0, y: 0 };
   if (event.type === 'pointerup' && target && !moved) {
-    const card = currentCards().find(entry => entry.key === target.dataset.key);
+    const card = mounted.get(target.dataset.key)?.card;
     if (card) focusPhoto(card, target);
   }
   schedule();
@@ -265,18 +378,20 @@ stage.addEventListener('keydown', event => {
   const offsets = { ArrowLeft: [120, 0], ArrowRight: [-120, 0], ArrowUp: [0, 120], ArrowDown: [0, -120] };
   if (offsets[event.key]) {
     event.preventDefault();
+    holdTour();
     const [x, y] = offsets[event.key];
     const from = tween?.to ?? camera;
     animate({ ...from, x: from.x + x, y: from.y + y }, 230);
   } else if (['+', '=', '-', '0'].includes(event.key)) {
     event.preventDefault();
-    if (event.key === '0') animate(home);
+    if (event.key === '0') resetView();
     else zoomBy(event.key === '-' ? 1 / 1.24 : 1.24);
   }
 });
 
 function setFilterPanel(open, restoreFocus = false) {
-  byId('filters').hidden = !open;
+  filterPanel.hidden = !open;
+  if (!open) schedule();
   byId('filter-toggle').setAttribute('aria-expanded', String(open));
   if (open) form.elements.country.focus();
   else if (restoreFocus) byId('filter-toggle').focus();
@@ -307,6 +422,7 @@ function updateFilters(keepView = false) {
   fillOptions('city', country ? photos.filter(photo => photo.country === country) : photos);
   const selected = filters.map(filter => [filter, form.elements[filter].value]).filter(([, value]) => value);
   filtered = photos.filter(photo => selected.every(([filter, value]) => photoValues(photo, filter).includes(value)));
+  syncTourControl();
   byId('filter-count').hidden = selected.length === 0;
   byId('filter-count').textContent = selected.length;
   byId('photo-count').value = loaded ? `${filtered.length} 张照片` : '';
@@ -327,26 +443,31 @@ form.addEventListener('reset', event => {
 });
 byId('clear-empty').onclick = () => form.reset();
 
-function currentCards() {
-  return layout.visible(filtered, {
-    left: -camera.x / camera.scale, top: -camera.y / camera.scale,
-    right: (width - camera.x) / camera.scale, bottom: (height - camera.y) / camera.scale,
-  });
-}
 function focusPhoto(card, origin) {
   if (viewer.open) return;
+  holdTour();
   focusOrigin = origin;
-  const scale = Math.min(camera.scale * 1.13, home.scale * 3.2, Math.max(camera.scale, Math.min(width / card.w, height / card.h) * .80));
-  animate({ x: width / 2 - (card.x + card.w / 2) * scale, y: height / 2 - (card.y + card.h / 2) * scale, scale }, 310);
-  if (reduceMotion.matches) openViewer(card.photo);
-  else focusTimer = setTimeout(() => openViewer(card.photo), 300);
+  const previous = {...camera};
+  const plane = tourPlanes(travel, mobileMode.matches).find(plane=>plane.serial === card.serial);
+  if (!plane) { openViewer(card.photo); return; }
+  const view = projectPlane(camera, plane, width, height);
+  const fit = Math.min(width / card.w, height / card.h) * .82;
+  const scale = Math.max(home.scale * .48, Math.min(camera.scale * 1.15, home.scale * 3.2, fit / plane.factor));
+  animate({
+    x: camera.x + (width / 2 - view.x) / plane.factor - (card.x + card.w / 2) * scale,
+    y: camera.y + (height / 2 - view.y) / plane.factor - (card.y + card.h / 2) * scale,
+    scale,
+  }, 310);
+  const show = () => {focusReturn=previous;openViewer(card.photo);};
+  if (reduceMotion.matches) show();
+  else focusTimer = setTimeout(show,300);
 }
 byId('random').onclick = () => {
   const choices = filtered.length > 1 ? filtered.filter(photo => photo.id !== lastRandom) : filtered;
   const photo = choices[Math.floor(Math.random() * choices.length)];
   if (!photo) return;
   lastRandom = photo.id;
-  const card = currentCards().find(entry => entry.photo.id === photo.id);
+  const card = [...mounted.values()].find(({node,card})=>card.photo.id === photo.id && node.tabIndex === 0)?.card;
   if (card) focusPhoto(card, byId('random'));
   else {
     focusOrigin = byId('random');
@@ -355,12 +476,18 @@ byId('random').onclick = () => {
 };
 
 const photoViewer = attachViewer(() => filtered, () => {
+  holdTour();
+  if (focusReturn) {
+    animate(focusReturn,260);
+    focusReturn = null;
+  }
   if (focusOrigin?.isConnected) focusOrigin.focus({ preventScroll: true });
   else stage.focus({ preventScroll: true });
 });
 
 function openViewer(photo) {
   stopMotion();
+  holdTour();
   setFilterPanel(false);
   photoViewer.open(photo);
 }

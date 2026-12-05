@@ -1,9 +1,12 @@
 import { api, byId, bytes, el, notify, run } from './helpers.js';
 import { photos } from './photos.js';
 import { records } from './records.js';
+import { photobooks } from './photobooks.js';
+import { portraits } from './portraits.js';
+import { mosaics } from './mosaics.js';
 import { backup, settings, about } from './settings.js';
 
-const views = {photos, records, stories: (panel, update) => records(panel, update, 'stories'), settings, about, backup};
+const views = {photos, records, stories: (panel, update) => records(panel, update, 'stories'), photobooks, portraits, mosaics, settings, about, backup};
 const tabs = byId('tabs');
 let active;
 

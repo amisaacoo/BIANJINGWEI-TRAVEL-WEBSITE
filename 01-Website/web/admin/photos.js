@@ -116,7 +116,13 @@ export async function photos(panel, refresh) {
       button('移至相册', () => moveAlbum()),
       button('上移', () => run(() => batch('up'))),
       button('下移', () => run(() => batch('down'))),
-      button('移至回收站', () => confirmAction('移至回收站', `确认移除选中的 ${selected.size} 张照片？你可以在回收站恢复它们。`, () => batch('delete', {confirm:true}), 'danger'), 'danger'),
+      button('移至回收站', () => run(async()=>{
+        const ids=[...selected].join(',');
+        const [uses,mosaics,portraits]=await Promise.all([api(`photobook-uses?ids=${ids}`),api(`mosaic-uses?ids=${ids}`),api(`portrait-uses?ids=${ids}`)]);
+        const titles=[...uses,...mosaics,...portraits];
+        const message=titles.length ? `这些照片用于「${titles.slice(0,5).map(item=>item.title).join('」「')}」${titles.length>5?`等 ${titles.length} 件作品`:''}。相关公开作品可能下架，或暂时隐藏其中的照片。` : '';
+        confirmAction('移至回收站', `确认移除选中的 ${selected.size} 张照片？你可以在回收站恢复它们。${message}`, () => batch('delete', {confirm:true}), 'danger');
+      }), 'danger'),
     ];
     function updateSelection() {
       caption.textContent = `已选 ${selected.size} 张`;

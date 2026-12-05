@@ -6,11 +6,13 @@ import re
 from datetime import date
 from urllib.parse import urlsplit
 
+from .relations import FEATURES, STORY_LINKS, ordered_features, public_story_locations, story_links
 from .store import ArchiveError, DEFAULT_BRAND, DEFAULT_IMAGES, MODULES, enabled_modules, save_setting, setting
 
+EXHIBIT_FIELDS = ('english_name','exhibit_position','cover_focus_x','cover_focus_y','exhibit_visible','exhibit_dates')
 RECORD_FIELDS = {
-    'countries': ('name', 'code', 'description', 'cover_id', 'visited_public'),
-    'cities': ('name', 'country_id', 'description', 'map_lat', 'map_lon'),
+    'countries': ('name', 'code', 'description', 'cover_id', 'visited_public', *EXHIBIT_FIELDS),
+    'cities': ('name', 'country_id', 'description', 'map_lat', 'map_lon', 'map_public'),
     'trips': ('title', 'country_id', 'start_date', 'end_date', 'description', 'published'),
     'albums': ('title', 'trip_id', 'city_id', 'description', 'cover_id'),
     'stories': ('title', 'body', 'country_id', 'city_id', 'album_id', 'photo_id', 'video_url', 'published'),
@@ -97,6 +99,11 @@ def coordinate(value, limit):
         raise ArchiveError('经纬度超出范围。')
     return round(number, 4)
 
+def bounded_integer(value, low, high, label):
+    if isinstance(value,bool) or not re.fullmatch(r'-?[0-9]{1,6}',str(value)) or not low<=int(value)<=high:
+        raise ArchiveError(f'{label}请输入 {low} 至 {high} 之间的整数。')
+    return int(value)
+
 
 def write_stops(db, trip_id, data):
     stops = data.get('stops', [])
@@ -125,8 +132,14 @@ def record_values(db, table, data):
                 active_photo(db, value)
         elif field in ('start_date', 'end_date', 'event_date'):
             value = day(data, field)
-        elif field in ('published', 'visited_public'):
+        elif field in ('published', 'visited_public', 'map_public'):
             value = int(data.get(field) is True)
+        elif field=='exhibit_visible':
+            value = 1 if field not in data else int(data[field] in (True,1))
+        elif field in ('cover_focus_x','cover_focus_y'):
+            value = bounded_integer(data.get(field,50),0,100,'封面焦点')
+        elif field=='exhibit_position':
+            value = bounded_integer(data.get(field,0),-10000,10000,'展示顺序')
         elif field in ('map_lat', 'map_lon'):
             value = coordinate(data.get(field), 90 if field == 'map_lat' else 180)
         elif field == 'code':
@@ -144,6 +157,8 @@ def record_values(db, table, data):
         raise ArchiveError('请填写事件日期。')
     if table == 'cities' and (values['map_lat'] is None) != (values['map_lon'] is None):
         raise ArchiveError('请同时填写经度和纬度，或将两项留空。')
+    if table == 'cities' and values['map_public'] and values['map_lat'] is None:
+        raise ArchiveError('请填写要在地图上公开的坐标。')
     if table == 'stories':
         values['country_id'] = city_country(db, values['city_id'], values['country_id'])
     if table == 'trips' and values['start_date'] and values['end_date'] and values['start_date'] > values['end_date']:
@@ -154,8 +169,42 @@ def record_values(db, table, data):
     return values
 
 
+def link_ids(data, key, limit):
+    values = data.get(key)
+    if not isinstance(values, list) or len(values) > limit:
+        raise ArchiveError(f'此处最多选择 {limit} 项。')
+    result = list(dict.fromkeys(get_id(value) for value in values))
+    if None in result:
+        raise ArchiveError('请选择有效记录。')
+    return result
+
+
+def save_relations(db, table, record_id, data):
+    if table in FEATURES and 'featured' in data:
+        list_table = FEATURES[table]
+        ids = link_ids(data, 'featured', 24)
+        for photo_id in ids:
+            active_photo(db, photo_id)
+        db.execute(f'DELETE FROM {list_table} WHERE owner_id=?', (record_id,))
+        db.executemany(f'INSERT INTO {list_table} VALUES (?,?,?)',
+                       [(record_id, value, i) for i, value in enumerate(ids)])
+    if table == 'stories':
+        for field, (join, target) in STORY_LINKS.items():
+            if field not in data:
+                continue
+            ids = link_ids(data, field, 80)
+            for value in ids:
+                exists(db, target, value)
+            db.execute(f'DELETE FROM {join} WHERE owner_id=?', (record_id,))
+            db.executemany(f'INSERT INTO {join} VALUES (?,?)', [(record_id, value) for value in ids])
+
+
 def write_record(db, table, record_id, data):
     fields = RECORD_FIELDS[table]
+    if table=='countries' and record_id:
+        existing=db.execute('SELECT * FROM countries WHERE id=?',(record_id,)).fetchone()
+        if existing:
+            data={**{key:existing[key] for key in EXHIBIT_FIELDS},**data}
     values = record_values(db, table, data)
     if table == 'cities' and record_id:
         current = db.execute('SELECT country_id FROM cities WHERE id=?', (record_id,)).fetchone()
@@ -171,11 +220,13 @@ def write_record(db, table, record_id, data):
         db.execute(f'UPDATE {table} SET {setters} WHERE id=?', (*values.values(), record_id))
         if table == 'trips':
             write_stops(db, record_id, data)
+        save_relations(db, table, record_id, data)
         return record_id
     placeholders = ','.join('?' for _ in fields)
     cursor = db.execute(f'INSERT INTO {table}({",".join(fields)}) VALUES({placeholders})', tuple(values.values()))
     if table == 'trips':
         write_stops(db, cursor.lastrowid, data)
+    save_relations(db, table, cursor.lastrowid, data)
     return cursor.lastrowid
 
 
@@ -187,6 +238,13 @@ def records(db):
         stops.setdefault(trip_id, []).append(city_id)
     for trip in data['trips']:
         trip['stops'] = stops.get(trip['id'], [])
+    for kind in FEATURES:
+        featured = ordered_features(db, kind)
+        for entry in data[kind]:
+            entry['featured'] = featured[entry['id']]
+    related = story_links(db)
+    for story in data['stories']:
+        story.update(related[story['id']])
     return data
 
 
@@ -365,12 +423,12 @@ def update_settings(db, data):
 
 
 def site_config(db):
-    modules = enabled_modules(db)
+    available = [item['key'] for item in enabled_modules(db) if item['enabled']]
     entries = [
-        {'key': item['key'], 'label': MODULES[item['key']][0], 'href': MODULES[item['key']][1]}
-        for item in modules if item['key'] in MODULES and item['enabled']
+        {'key': key, 'label': MODULES[key][0], 'href': MODULES[key][1]}
+        for key in available if key not in ('stories', 'mosaic')
     ]
-    return {'brand': setting(db, 'brand', DEFAULT_BRAND), 'navigation': entries}
+    return {'brand': setting(db, 'brand', DEFAULT_BRAND), 'navigation': entries, 'available': available}
 
 
 def collections(db, public):
@@ -385,6 +443,7 @@ def collections(db, public):
             cover = images.get(row['cover_id']) or images[int(photos[0])]
             albums.append(dict(id=row['id'], title=row['title'], description=row['description'], cover=cover['thumb'], photos=photos))
     stories = []
+    related = {item['id']: item for item in public_story_locations(db)}
     story_rows = db.execute('''
         SELECT s.*,c.name AS country,t.name AS city FROM stories s
         LEFT JOIN countries c ON s.country_id=c.id LEFT JOIN cities t ON s.city_id=t.id
@@ -393,5 +452,5 @@ def collections(db, public):
     for row in story_rows:
         photo = images.get(row['photo_id'])
         stories.append({key: row[key] for key in ('id','title','body','country','city','country_id','album_id','video_url')}
-                       | {'photo': photo['medium'] if photo else None})
+                       | related[row['id']] | {'photo': photo['medium'] if photo else None})
     return {'albums': albums, 'stories': stories}

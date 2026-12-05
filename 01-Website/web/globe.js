@@ -63,19 +63,22 @@ export function globePoint(screenX,screenY,view) {
 }
 
 export function drawGlobe(ctx, globe, view) {
-  ctx.fillStyle = '#101718';
-  ctx.fillRect(0,0,view.width,view.height);
-  const gradient=ctx.createRadialGradient(view.x,view.y,view.radius*.86,view.x,view.y,view.radius+18);
-  gradient.addColorStop(0,'#38555a50');
-  gradient.addColorStop(.72,'#43646d24');
-  gradient.addColorStop(1,'#18292b00');
-  ctx.fillStyle=gradient;
-  ctx.fillRect(0,0,view.width,view.height);
-  const {x,y,radius}=view;
+  const {x,y,radius,light}=view;
+  const orbit = (from,to,ink)=>{
+    ctx.strokeStyle=ink;
+    ctx.lineWidth=1;
+    for (const length of [1.25,1.43,1.60]) {
+      ctx.beginPath();
+      ctx.ellipse(x+radius*.07,y,radius*length,radius*(length*.27),.34,from,to);
+      ctx.stroke();
+    }
+  };
+  orbit(Math.PI,2*Math.PI,light?'#4b3f3130':'#cebfaa38');
   ctx.drawImage(globe(view),x-radius,y-radius,radius*2,radius*2);
   ctx.beginPath();
   ctx.arc(x,y,radius,0,Math.PI*2);
-  ctx.strokeStyle='#59727784';
+  ctx.strokeStyle=light?'#786a5655':'#c2b19a39';
   ctx.lineWidth=1;
   ctx.stroke();
+  orbit(0,Math.PI,light?'#66554052':'#cebfaa42');
 }

@@ -17,7 +17,7 @@ COUNT = 30_000
 TEMPLATES = 48
 
 
-def populate(archive):
+def populate(archive, count=COUNT):
     templates = archive.root / 'tiles'
     templates.mkdir()
     dimensions = [(864, 576), (576, 864), (720, 720)]
@@ -38,7 +38,7 @@ def populate(archive):
         db.executemany('INSERT INTO cities(id,name,country_id) VALUES(?,?,?)',
                        [(1,'卢克索',1),(2,'Tokyo',2),(3,'示例城市',3)])
         rows = []
-        for index in range(COUNT):
+        for index in range(count):
             digest = hashlib.sha256(f'benchmark-{index}'.encode()).hexdigest()
             directory = archive.active / 'objects' / digest
             directory.mkdir()
@@ -55,14 +55,16 @@ def populate(archive):
             INSERT INTO photos(digest,source_name,title,description,captured,country_id,city_id,themes,width,height,
             storage_bytes,visibility,position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
         ''', rows)
-        count = len(photo_catalog(db))
-        assert count == COUNT
+        assert len(photo_catalog(db)) == count
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='bjw-benchmark-') as root:
         archive = Archive(Path(root))
-        populate(archive)
+        count = int(sys.argv[2]) if len(sys.argv)>2 else COUNT
+        if not 1 <= count <= COUNT:
+            raise SystemExit("测试数量应为 1 至 30000。")
+        populate(archive,count)
         with LocalServer(int(sys.argv[1]), archive, PROJECT, 'standalone-benchmark') as server:
-            print(json.dumps({'url': f'http://127.0.0.1:{server.server_port}/', 'photos': COUNT}), flush=True)
+            print(json.dumps({'url': f'http://127.0.0.1:{server.server_port}/', 'photos': count}), flush=True)
             server.serve_forever()

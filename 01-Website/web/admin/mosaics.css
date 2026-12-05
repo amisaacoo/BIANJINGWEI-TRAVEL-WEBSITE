@@ -1,0 +1,25 @@
+.mosaic-edit-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(280px,1fr); gap:24px; align-items:start; }
+.mosaic-edit-head { position:sticky; top:0; z-index:3; background:var(--paper); padding:6px 0; }
+.mosaic-work-admin li > img { width:62px; height:64px; object-fit:contain; background:var(--hover); }
+.mosaic-work-admin li > div { margin-right:auto; }
+.mosaic-work-admin li p { margin:4px 0 0; font-size:13px; }
+.mosaic-config details { padding:10px 0; }
+.mosaic-config summary { cursor:pointer; }
+.mosaic-config .muted { font-size:13px; margin:0; }
+.mosaic-options-title { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
+.mosaic-target-box { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:18px; }
+.mosaic-target-box h3 { grid-column:1 / -1; }
+.mosaic-target { width:100%; height:140px; object-fit:contain; object-position:left center; }
+.mosaic-edit-stage .mosaic-frame { height:clamp(235px,41vh,520px); }
+.mosaic-edit-stage .mosaic-interactive button { background:none; border:0; min-height:36px; color:#f5f0e6; }
+.mosaic-edit-stage .mosaic-interactive button:hover:enabled { background:#352e23; }
+.mosaic-admin-report { min-height:24px; font-size:13px; color:var(--muted); }
+.mosaic-upload { display:grid; gap:10px; }
+.mosaic-upload p { margin:0; }
+.mosaic-await { background:var(--surface); border:1px solid var(--line); padding:23px 14px; }
+.mosaic-partial { width:100%; max-height:460px; object-fit:contain; background:#1b1814; }
+.mosaic-admin-photo img { max-width:100%; max-height:65vh; object-fit:contain; }
+@media(max-width:880px) {
+  .mosaic-edit-grid { grid-template-columns:minmax(0,1fr); }
+  .mosaic-edit-right { grid-row:1; }
+}

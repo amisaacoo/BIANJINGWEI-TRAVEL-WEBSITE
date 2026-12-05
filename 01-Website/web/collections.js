@@ -78,7 +78,7 @@ function albumCards(data, current) {
   });
 }
 
-function articleCards(stories, albums, navigation) {
+function articleCards(stories, albums, navigation, locations, relatedBooks) {
   const requested = Number(new URLSearchParams(location.search).get('story'));
   const story = stories.find(entry => entry.id === requested);
   if (!story) {
@@ -112,23 +112,34 @@ function articleCards(stories, albums, navigation) {
     const link = element('a', album.title);
     link.href = `/albums/?album=${album.id}`;
     article.append(link);
-  } else if (story.country_id && navigation.some(item=>item.key==='destinations')) {
-    const link = element('a', '查看国家档案');
-    link.href = `/destinations/?country=${story.country_id}${story.album_id ? '&album='+story.album_id : ''}`;
+  }
+  if (navigation.some(item=>item.key==='destinations')) {
+    for (const countryId of story.country_ids || []) {
+      const region = locations.find(item=>item.id===countryId);
+      if (!region) continue;
+      const back = element('a', region.name+'档案');
+      back.href = `/destinations/?country=${countryId}${story.album_id ? '&album='+story.album_id : ''}`;
+      article.append(back);
+    }
+  }
+  for (const book of relatedBooks[story.id] || []) {
+    const link=element('a',`画册 · ${book.title}`);
+    link.href=`/photobooks/?book=${book.id}`;
     article.append(link);
   }
   return [article];
 }
 
 try {
-  const [site, data, photos] = await Promise.all([
+  const [site, data, photos, travel] = await Promise.all([
     loadSite(mode), fetch('/collections.json').then(response => response.json()),
     fetch('/media/catalog.json').then(response => response.json()),
+    mode === 'stories' ? fetch('/travel.json').then(response=>response.json()) : null,
   ]);
   items = new Map(photos.map(photo => [photo.id, photo]));
   const id = Number(new URLSearchParams(location.search).get('album'));
   const cards = mode === 'albums' ? albumCards(data.albums, data.albums.find(album => album.id === id)) :
-    articleCards(data.stories, data.albums, site.navigation);
+    articleCards(data.stories, data.albums, site.navigation, travel?.countries || [], travel?.storyPhotobooks || {});
   if (cards.length) content.replaceChildren(...cards);
   else byId('summary').textContent = `这里还没有公开的${label}。`;
 } catch {

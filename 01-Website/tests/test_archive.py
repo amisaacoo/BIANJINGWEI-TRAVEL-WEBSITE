@@ -87,6 +87,10 @@ class ArchiveTests(unittest.TestCase):
             self.assertNotIn('archive.sqlite3', names)
             self.assertIn('viewer.js', names)
             self.assertIn('albums/index.html', names)
+            self.assertIn('stories/index.html', names)
+            self.assertIn('gallery-works.js', names)
+            self.assertIn('portraits/index.html', names)
+            self.assertEqual(json.loads(package.read('portraits.json')),[])
             exported = json.loads(package.read('media/catalog.json'))
             self.assertEqual(len(exported), 1)
             self.assertNotIn('latitude', exported[0])
@@ -109,7 +113,10 @@ class ArchiveTests(unittest.TestCase):
         reopened = Archive(self.archive.root)
         with reopened.session() as db:
             self.assertEqual(catalog.photo_catalog(db)[0]['title'],'正片')
-            self.assertEqual(catalog.site_config(db)['navigation'][0]['key'],'stories')
+            config = catalog.site_config(db)
+            self.assertEqual(config['available'][0],'stories')
+            self.assertEqual(config['navigation'][0]['key'],'albums')
+            self.assertFalse({'stories','mosaic'} & {item['key'] for item in config['navigation']})
 
     @unittest.skipUnless(os.environ.get('BJW_TEST_HEIC'), '可选的本机 HEIC 测试素材')
     def test_heic_sample(self):

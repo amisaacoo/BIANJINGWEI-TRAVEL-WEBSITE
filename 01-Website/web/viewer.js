@@ -23,7 +23,10 @@ export function attachViewer(currentPhotos, onClose) {
     const full = new Image();
     full.src = photo.detail;
     full.decode().then(() => {
-      if (request === imageRequest) visible.src = full.src;
+      if (request !== imageRequest) return;
+      full.id = visible.id;
+      full.alt = photo.title;
+      visible.replaceWith(full);
     }).catch(() => {
       if (request === imageRequest) error.hidden = false;
     });

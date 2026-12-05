@@ -1,0 +1,79 @@
+.portraits-site { width: min(1440px, calc(100% - 68px)); margin: clamp(28px,5vh,56px) auto 52px; }
+.portrait-heading { margin: 0 0 clamp(18px,4vh,35px); }
+.portrait-heading h1 { margin: 5px 0 0; font: 400 clamp(38px,6vw,89px)/.99 "Baskerville","Iowan Old Style","Songti SC",serif; letter-spacing: -.065em; }
+.portrait-heading p { max-width: 65ch; margin: 10px 0 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.portrait-label { color: var(--accent); font: 600 11px var(--mono); letter-spacing: .14em; }
+.portrait-text-link { display: inline-block; margin-bottom: 7px; color: var(--muted); font-size: 13px; text-decoration: none; }
+.portrait-text-link:hover { color: var(--ink); }
+.portrait-empty { color: var(--muted); margin-top: clamp(24px,6vh,65px); }
+.portrait-theme select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); min-height: 39px; padding: 5px 10px; font: inherit; }
+.portrait-shelf { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,315px),1fr)); gap: clamp(20px,5vw,66px); margin: 0; padding: 18px 0 0; list-style: none; }
+.portrait-shelf li { max-width: 560px; }
+.portrait-shelf-link { color: var(--ink); text-decoration: none; }
+.portrait-shelf-img { padding: 17px 17px 21px; background: #191816; border-block: 1px solid #5b5245; }
+.portrait-shelf-img img { display: block; height: clamp(240px,33vw,420px); width: 100%; object-fit: contain; }
+.portrait-shelf-info { padding: 9px 0 0; }
+.portrait-shelf-info h2 { margin: 0; font: 400 clamp(21px,3vw,35px)/1.15 "Baskerville","Songti SC",serif; }
+.portrait-shelf-info p { margin: 4px 0; color: var(--muted); font: 11px var(--mono); }
+.portrait-toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 9px; border-top: 1px solid var(--line); padding: 5px 0; }
+.portrait-switch, .portrait-arrows { display: flex; gap: 13px; }
+.portrait-arrows { justify-content: end; }
+.portrait-action { min-height: 39px; padding: 4px 6px; color: var(--muted); font: 500 13px var(--sans); }
+.portrait-action[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -1px var(--orange); }
+.portrait-action:hover:enabled { color: var(--ink); }
+.portrait-arrow { min-width: 43px; font-size: 18px; }
+.portrait-arrow:disabled { opacity: .32; }
+.portrait-count { color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+.portrait-strip {
+  --film: #1b1916;
+  --perforations: #b6a892;
+  position: relative; overflow-x: auto; scrollbar-width: none;
+  overscroll-behavior-x: contain; touch-action: pan-x pinch-zoom; cursor: grab;
+}
+.portrait-strip::-webkit-scrollbar { display: none; }
+.portrait-strip:focus-visible { outline-offset: -2px; }
+.portrait-band {
+  display: flex; position: relative; align-items: stretch; gap: 10px; width: max-content; min-width: 100%;
+  padding: 20px 14px 16px; background: var(--film);
+}
+.portrait-band::before, .portrait-band::after,
+.portrait-shelf-img::before, .portrait-shelf-img::after {
+  content: ""; position: absolute; inset-inline: 0; height: 7px; pointer-events: none;
+  background: repeating-linear-gradient(to right,transparent 0 7px,var(--perforations,#a69880) 7px 17px,transparent 17px 25px);
+  opacity: .66;
+}
+.portrait-band::before { top: 5px; }
+.portrait-band::after { bottom: 4px; }
+.portrait-shelf-img { position: relative; }
+.portrait-shelf-img::before { top: 5px; }
+.portrait-shelf-img::after { bottom: 5px; }
+.portrait-frame {
+  display: grid; grid-template-rows: minmax(0,1fr) auto; flex: 0 0 clamp(246px,31vw,485px);
+  height: clamp(276px,48vh,510px); min-width: 0; padding: 6px 7px;
+  border: 1px solid #736853; color: #e7ddcb; background: #100f0d; cursor: zoom-in; user-select: none;
+}
+.portrait-frame[aria-current="true"] { border-color: #d5a974; }
+.portrait-aperture { min-height: 0; overflow: hidden; display: grid; }
+.portrait-aperture img {
+  width: 100%; height: 100%; min-height: 0; object-fit: contain; pointer-events: none;
+  transform: scale(.96); transition: transform .28s var(--ease-out);
+}
+.portrait-frame[aria-current="true"] img { transform: scale(1); }
+.portrait-frame-meta { display: flex; align-items: baseline; min-width: 0; gap: 8px; height: 25px; padding: 4px 3px 0; text-align: left; }
+.portrait-frame-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.portrait-frame-meta small { color: #e0b075; font: 10px var(--mono); }
+.portrait-featured { color: #e0b075; margin-left: auto; }
+.portrait-grabbing, .portrait-grabbing .portrait-frame { cursor: grabbing; }
+.portrait-sheet { padding-top: 11px; }
+.portrait-sheet-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,150px),1fr)); gap: 5px; padding: 0; }
+.portrait-contact { padding: 4px; border: 1px solid #736853; text-align: left; background: #100f0d; color: #e1c49d; }
+.portrait-contact img { height: clamp(100px,14vw,184px); width: 100%; object-fit: contain; display: block; }
+.portrait-contact span { font: 10px var(--mono); padding-left: 2px; }
+@media (max-width: 620px) {
+  .portraits-site { width: calc(100% - 26px); margin-top: 23px; }
+  .portrait-frame { flex-basis: min(75vw,415px); height: min(50dvh,480px); }
+  .portrait-heading h1 { font-size: clamp(36px,12vw,60px); }
+  .portrait-switch, .portrait-arrows { gap: 3px; }
+  .portrait-arrow { min-width: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .portrait-aperture img { transition: none; } }

@@ -28,12 +28,11 @@
     </header>
     <main class="stage" id="stage" tabindex="0" aria-label="无限影像画布。方向键移动，加号与减号缩放，零键复位。">
       <div class="world" id="world">
-        <div class="intro" id="intro">
-          <p class="eyebrow"><i></i> 旅行影像档案 <span></span></p>
-          <h1>路过世界</h1>
-          <p class="english">ON THE ROAD<span>.</span></p>
-          <p class="intro-copy">边境胃的个人旅行影像档案。</p>
-        </div>
+        <div class="depth"></div>
+        <div class="depth"></div>
+        <div class="depth"></div>
+        <div class="depth"></div>
+        <div class="depth"></div>
       </div>
       <div id="empty" class="empty" hidden><p id="empty-message">没有符合筛选条件的照片</p><button type="button" id="clear-empty" class="text-button">清除筛选</button></div>
     </main>
@@ -48,7 +47,10 @@
       </form>
     </aside>
     <footer class="footer">
-      <div class="guide"><span data-icon="move"></span><span class="desktop-guide"><span>拖动探索</span><i></i><span>滚轮缩放</span></span><span class="touch-guide"><span>拖动探索</span><i></i><span>双指缩放</span></span></div>
+      <div class="guide">
+        <button type="button" class="text-button" id="tour-toggle" aria-label="暂停漫游" title="暂停漫游"><span data-icon="pause"></span><span class="tour-label">暂停漫游</span></button>
+        <span class="canvas-hint">拖动探索 · 滚轮前后移动</span>
+      </div>
       <div class="zoom-controls" aria-label="画布缩放控制">
         <button type="button" class="icon-button" id="zoom-out" aria-label="缩小" title="缩小"><span data-icon="minus"></span></button>
         <output id="zoom-value" aria-label="缩放比例">100%</output>

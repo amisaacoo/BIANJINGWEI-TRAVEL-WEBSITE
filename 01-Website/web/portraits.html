@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>路过世界</title>
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/collections.css">
+  <link rel="stylesheet" href="/portraits.css">
+  <script type="module" src="/portraits.js"></script>
+</head>
+<body>
+  <header class="header collection-header">
+    <a class="brand" href="/" aria-label="边境胃，返回探索">
+      <img class="logo-dark" src="/media/brand/dark.png" alt="">
+      <img class="logo-light" src="/media/brand/light.png" alt="">
+      <span>BIANJINGWEI</span>
+    </a>
+    <nav class="section" aria-label="网站导航"></nav>
+    <div class="header-actions"><button class="icon-button theme" type="button" id="theme" aria-label="切换主题"><span data-icon="moon"></span></button></div>
+  </header>
+  <main class="portraits-site" id="portraits-site"></main>
+  <dialog id="viewer" class="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-top">
+      <p class="viewer-index" id="viewer-index"></p>
+      <div class="viewer-actions">
+        <button type="button" id="fullscreen" class="icon-button" aria-label="进入全屏"><span data-icon="expand"></span></button>
+        <button type="button" id="viewer-close" class="icon-button" aria-label="关闭照片" autofocus><span data-icon="close"></span></button>
+      </div>
+    </div>
+    <div class="viewer-frame" id="viewer-frame"><img id="viewer-image" alt=""><div role="status" id="viewer-error" hidden>高清照片暂时无法加载</div></div>
+    <div class="viewer-bottom">
+      <div class="viewer-info"><h2 id="viewer-title"></h2><p id="viewer-meta"></p><p id="viewer-description"></p></div>
+      <div class="viewer-navigation">
+        <button type="button" id="previous" class="icon-button" aria-label="上一张"><span data-icon="left"></span></button>
+        <button type="button" id="next" class="icon-button" aria-label="下一张"><span data-icon="right"></span></button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

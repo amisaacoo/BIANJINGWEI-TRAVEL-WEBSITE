@@ -8,15 +8,16 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA = 2
+SCHEMA = 8
 DIGEST = re.compile(r'[a-f0-9]{64}')
 GENERATION = re.compile(r'g-[a-f0-9]{32}')
 SIZES = ('thumb', 'medium', 'detail')
 DEFAULT_BRAND = {'title': '路过世界', 'english': 'ON THE ROAD', 'name': '边境胃',
                  'description': '边境胃的个人旅行影像档案。', 'latin': 'BIANJINGWEI'}
 DEFAULT_IMAGES = {'thumb': 720, 'medium': 1440, 'detail': 3000, 'quality': 91}
-MODULES = {'explore': ('探索', '/'), 'world': ('世界足迹', '/world/'),
-           'destinations': ('国家档案', '/destinations/'), 'timeline': ('时间轴', '/timeline/'),
+MODULES = {'explore': ('探索', '/'), 'world': ('世界足迹', '/atlas/'),
+           'destinations': ('国家档案', '/destinations/'), 'mosaic': ('影像马赛克', '/mosaic/'),
+           'photobooks': ('旅行画册', '/photobooks/'), 'portraits': ('人像', '/portraits/'),
            'stories': ('故事', '/stories/'), 'about': ('关于', '/about/'), 'albums': ('相册', '/albums/')}
 DEFAULT_MODULES = [{'key': key, 'enabled': key != 'albums'} for key in MODULES]
 DEFAULT_ABOUT = {
@@ -156,4 +157,9 @@ def save_setting(db, key, value):
 def enabled_modules(db):
     stored = [item for item in setting(db, 'modules', DEFAULT_MODULES) if item['key'] in MODULES]
     known = {item['key'] for item in stored}
-    return stored + [item for item in DEFAULT_MODULES if item['key'] not in known]
+    missing = [item for item in DEFAULT_MODULES if item['key'] not in known]
+    if 'portraits' not in known and 'about' in known:
+        index = next(i for i,item in enumerate(stored) if item['key']=='about')
+        stored.insert(index, {'key':'portraits','enabled':True})
+        missing = [item for item in missing if item['key']!='portraits']
+    return stored + missing

@@ -7,18 +7,23 @@ import Darwin
     var web: WKWebView!
     var origin: URL!
     var index = 0
-    let pages = ["/", "/", "/", "world/", "admin"]
+    var count = 30000
+    let pages = ["/", "/", "/", "atlas/", "admin"]
     let sizes = [(1440,900),(390,844),(820,1024),(390,844),(820,1024)]
     let names = ["桌面画布","手机画布","平板画布","手机地图","平板后台"]
     func applicationDidFinishLaunching(_ note: Notification) {
         origin=URL(string:CommandLine.arguments[1])!
+        count=CommandLine.arguments.dropFirst(2).compactMap(Int.init).first ?? 30000
         let position=NSRect(x:45,y:50,width:1440,height:900)
         let config=WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.addUserScript(WKUserScript(
+            source:"performance.setResourceTimingBufferSize(4096)",
+            injectionTime:.atDocumentStart, forMainFrameOnly:true))
         if CommandLine.arguments.contains("--reduced-motion") {
             config.userContentController.addUserScript(WKUserScript(source:"""
                const realMatchMedia=window.matchMedia.bind(window);
-               window.matchMedia=query=>query.includes('prefers-reduced-motion')?{matches:true}:realMatchMedia(query);
+               window.matchMedia=query=>query.includes('prefers-reduced-motion')?{matches:true,addEventListener(){}}:realMatchMedia(query);
                """, injectionTime:.atDocumentStart, forMainFrameOnly:true))
         }
         window=NSWindow(contentRect:position,styleMask:[.titled,.resizable],backing:.buffered,defer:false)
@@ -39,7 +44,7 @@ import Darwin
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
         Task {
             do {
-                let result=try await web.callAsyncJavaScript(common+checks[index],arguments:[:],contentWorld:.page)
+                let result=try await web.callAsyncJavaScript("const expectedCount=\(count);\n"+common+checks[index],arguments:[:],contentWorld:.page)
                 print(names[index],result ?? "passed"); fflush(stdout)
                 index += 1
                 next()
@@ -70,7 +75,7 @@ import Darwin
           send('pointerup',1,x-53,y);send('pointerup',2,x+53,y);
         };
         const ready=async()=>{try{
-          await until(()=>$('#photo-count').value.startsWith('30000 ')&&[...document.querySelectorAll('.photo img')].some(img=>img.naturalWidth>0));
+          await until(()=>$('#photo-count').value.startsWith(expectedCount+' ')&&[...document.querySelectorAll('.photo img')].some(img=>img.naturalWidth>0));
         }catch(error){throw Error('Count='+$('#photo-count').value+' Empty='+$('#empty').hidden+' '+$('#empty-message').textContent+' Cards='+count()+' Transform='+chart().style.transform+' Resources='+performance.getEntriesByType('resource').map(r=>r.name.slice(-38)).join(','));}};
         """
     let checks=[
@@ -83,6 +88,11 @@ import Darwin
         assert(!images().some(entry=>entry.name.endsWith('detail.webp')),'High resolution image before open');
         const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if(reduced){
+          const planes=()=>[...document.querySelectorAll('.depth')].map(el=>el.style.transform).join();
+          assert($('#tour-toggle').getAttribute('aria-label')==='继续漫游','Reduced motion should start paused');
+          const initialDepth=planes();
+          await wait(280);
+          assert(initialDepth===planes(),'Reduced motion did not freeze the depth camera');
           const stage=s(), area=stage.getBoundingClientRect();
           stage.setPointerCapture=()=>{};
           const emit=(type,x)=>stage.dispatchEvent(new PointerEvent(type,{pointerId:9,clientX:x,clientY:area.top+100,bubbles:true,button:0}));
@@ -115,10 +125,11 @@ import Darwin
         const filterStart=performance.now();
         country.dispatchEvent(new Event('change',{bubbles:true}));
         const filterMs=Math.round(performance.now()-filterStart);
-        assert($('#match-count').value==='10000 张照片','Incorrect filter result');
+        assert($('#match-count').value===Math.floor((expectedCount+1)/3)+' 张照片','Incorrect filter result');
         $('#filter-close').click();
         $('#random').click();
-        await until(()=>$('#viewer').open&&$('#viewer-image').src.endsWith('detail.webp'));
+        await until(()=>$('#viewer').open&&$('#viewer-image').src.endsWith('detail.webp')&&$('#viewer-image').naturalWidth>0);
+        await until(()=>images().some(entry=>entry.name.endsWith('detail.webp')));
         assert(images().filter(entry=>entry.name.endsWith('detail.webp')).length===1,'Unexpected detail requests');
         times.sort((a,b)=>a-b);
         return {reducedMotion:reduced, coldMs:cold, initialNodes:initial,maxNodes:peak, filterMs, minimumZoom, thumbnailRequests:images().filter(r=>r.name.endsWith('thumb.webp')).length, highestResolutionRequests:1,p50FrameMs:times[48],p95FrameMs:times[91]};
@@ -145,7 +156,7 @@ import Darwin
         """,
         """
         const globe=await until(()=>$('.atlas-stage canvas'))||$('.atlas-stage canvas');
-        await until(()=>globe.width>300&&globe.getContext('2d').getImageData(10,10,1,1).data[3]===255);
+        await until(()=>globe.width>300&&globe.getContext('2d').getImageData(globe.width*.49,globe.height*.504,1,1).data[3]===255);
         assert(fits(),'Atlas overflow');
         const switcher=[...document.querySelectorAll('button')].find(button=>button.textContent==='二维地图');
         switcher.click();
@@ -157,10 +168,11 @@ import Darwin
         await until(()=>$('.photo-record'));
         assert(fits(),'Admin overflow');
         const query=$('input[name=q]');
-        query.value='性能测试照片 30000';
+        const last=String(expectedCount).padStart(5,'0');
+        query.value='性能测试照片 '+last;
         const started=performance.now();
         query.form.requestSubmit();
-        await until(()=>document.querySelectorAll('.photo-record').length===1&&$('.photo-record').textContent.includes('30000'));
+        await until(()=>document.querySelectorAll('.photo-record').length===1&&$('.photo-record').textContent.includes(last));
         return {width:innerWidth, searchMs:Math.round(performance.now()-started),results:1};
         """
     ]

@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from . import books, mosaics, portraits
 from .catalog import collections, photo_catalog, site_config
 from .travel import snapshot
 from .store import ArchiveError, DIGEST, SCHEMA, SIZES, connect, migrate
@@ -121,10 +122,15 @@ def static_export(archive, project, target):
         config = site_config(db)
         public = photo_catalog(db)
         content = collections(db, public)
-        shows = {item['key'] for item in config['navigation']}
+        shows = set(config['available'])
+        book_index = books.public_index(db,False)
+        travel = snapshot(db,public,book_index)
         for file in ('index.html', 'style.css', 'design.css', 'app.js', 'layout.js', 'viewer.js', 'ui.js', 'site.js',
                      'collections.js', 'collections.css', 'travel.js', 'travel.css', 'travel-pages.js',
-                     'world.js', 'globe.js', 'atlas-map.js'):
+                     'world.js', 'globe.js', 'atlas-map.js', 'atlas-details.js', 'atlas.css',
+                     'country-exhibit.js','country-exhibit.css','country-gallery.js','country-gallery.css',
+                     'gallery-rail.js','gallery-order.js','gallery-viewer-zoom.js','gallery-works.js','gallery-works.css',
+                     'mosaic-view.js','mosaic.css'):
             package.write(project / 'web' / file, file)
         for module in ('albums', 'stories'):
             if module in shows:
@@ -132,14 +138,43 @@ def static_export(archive, project, target):
                 package.writestr(f'{module}/index.html', page)
             else:
                 content[module] = []
-        for module in ('world','destinations','timeline','about'):
-            if module in shows:
-                package.write(project / 'web' / 'travel.html', f'{module}/index.html')
+        for entry in config['navigation']:
+            if entry['key'] in ('world','destinations','about'):
+                package.write(project / 'web' / 'travel.html', entry['href'].lstrip('/')+'index.html')
         if 'world' in shows:
+            package.write(project / 'web' / 'travel.html', 'world/index.html')
+        if 'world' in shows or 'photobooks' in shows:
             package.write(project / 'archive' / 'geodata' / 'countries.geojson', 'world-boundaries.json')
+        if 'photobooks' in shows:
+            package.write(project / 'web' / 'photobooks.html','photobooks/index.html')
+            for asset in ('photobooks.js','book-pages.js','book-reader.js','photobooks.css'):
+                package.write(project / 'web' / asset,asset)
+            book_index = [books.sanitize_entry(entry,travel,content['stories']) for entry in book_index]
+            package.writestr('photobooks.json',json.dumps(book_index,ensure_ascii=False))
+            for entry in book_index:
+                package.writestr(f"photobooks/{entry['id']}.json",json.dumps(books.public_detail(db,entry,travel),ensure_ascii=False))
+        if 'portraits' in shows:
+            package.write(project/'web'/'portraits.html','portraits/index.html')
+            for asset in ('portraits.js','portraits.css','portrait-strip.js'):
+                package.write(project/'web'/asset,asset)
+            films = portraits.public_series(db,False)
+            package.writestr('portraits.json',json.dumps(films,ensure_ascii=False))
+            for film in films:
+                entry = portraits.public_series(db,False,film['id'])
+                package.writestr(f"portraits/{film['id']}.json",json.dumps(entry,ensure_ascii=False))
+        if 'mosaic' in shows:
+            package.write(project/'web'/'mosaic.html','mosaic/index.html')
+            package.write(project/'web'/'mosaic.js','mosaic.js')
+            works=mosaics.list_works(db,False)
+            package.writestr('mosaic.json',json.dumps(works,ensure_ascii=False))
+            for work in works:
+                pk=work['id']
+                record=mosaics.mosaic(db,pk)
+                package.writestr(f'mosaic/{pk}.json',json.dumps(mosaics.detail(db,record),ensure_ascii=False))
+                package.writestr(f'mosaic/{pk}/image.jpg',mosaics.asset(db,pk,'overview'),compress_type=zipfile.ZIP_STORED)
         for color in ('dark', 'light'):
             package.write(project / 'private-preview' / 'brand' / f'{color}.png', f'media/brand/{color}.png')
-        for path, data in {'media/catalog.json': public, 'site-config.json': config, 'collections.json': content, 'travel.json': snapshot(db, public)}.items():
+        for path, data in {'media/catalog.json': public, 'site-config.json': config, 'collections.json': content, 'travel.json': travel}.items():
             package.writestr(path, json.dumps(data, ensure_ascii=False))
         for photo in public:
             for size in SIZES:

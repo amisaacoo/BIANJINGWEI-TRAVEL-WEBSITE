@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 from archive import backup, catalog, travel
-from archive.store import Archive, connect, migrate
+from archive.store import Archive, SCHEMA, connect, migrate
 
 
 class TravelTests(unittest.TestCase):
@@ -36,7 +36,8 @@ class TravelTests(unittest.TestCase):
             view = travel.snapshot(db, [])
             self.assertEqual(view['trips'][0]['stops'], [city2,city1])
             self.assertEqual(view['stats'], {'countries':1,'cities':2,'trips':1,'photos':0})
-            self.assertEqual([entry['title'] for entry in view['events']], ['公开事件'])
+            self.assertNotIn('events',view)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM events').fetchone()[0], 2)
             self.assertEqual(view['about']['social'][0]['label'], '主页')
             self.assertEqual(catalog.records(db)['trips'][0]['stops'], [city2,city1])
 
@@ -56,7 +57,7 @@ class TravelTests(unittest.TestCase):
             }))
         backup.restore(self.archive, package)
         with self.archive.session() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA)
             self.assertEqual(catalog.records(db)['countries'][0]['name'], '埃及')
             self.assertEqual(travel.snapshot(db,[])['stats']['countries'], 0)
 
@@ -79,9 +80,39 @@ class TravelTests(unittest.TestCase):
         result = Archive(root)
         self.assertNotEqual(result.active, old)
         with result.session() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA)
             self.assertEqual(db.execute('SELECT title FROM photos').fetchone()[0], '需要保留的照片')
         with closing(connect(old, read_only=True)) as source:
             self.assertEqual(source.execute('PRAGMA user_version').fetchone()[0], 1)
         self.assertEqual(result.media(digest,'detail').read_bytes(), b'detail')
         self.assertEqual(result.media(digest,'detail').stat().st_ino, (image_folder / 'detail.webp').stat().st_ino)
+
+    def test_v2_featured_privacy_and_multiple_story_links(self):
+        with self.archive.session() as db:
+            a = catalog.write_record(db,'countries',None,{'name':'埃及','code':'EG','visited_public':True})
+            b = catalog.write_record(db,'countries',None,{'name':'日本','code':'JP','visited_public':True})
+            city = catalog.write_record(db,'cities',None,
+                {'name':'收藏位置','country_id':a,'map_lat':23.1234,'map_lon':45.2345})
+            for index, status in enumerate(('public','private','public'),1):
+                db.execute('''
+                  INSERT INTO photos(id,digest,source_name,title,country_id,city_id,width,height,storage_bytes,visibility,position)
+                  VALUES (?,?,?,?,?,?,100,80,20,?,?)
+                ''',(index,format(index,'064x'),'test.jpg',str(index),a,city,status,index))
+            catalog.write_record(db,'countries',a,{'name':'埃及','code':'EG','visited_public':True,'featured':[3,2,1]})
+            trip = catalog.write_record(db,'trips',None,{'title':'未公开旅行','country_id':b})
+            catalog.write_record(db,'stories',None,{'title':'多地故事','country_id':a,'country_ids':[a,b],
+                                  'city_ids':[city],'trip_ids':[trip],'published':True})
+            public = catalog.photo_catalog(db)
+            view = travel.snapshot(db,public)
+            egypt=next(row for row in view['countries'] if row['id']==a)
+            self.assertEqual([photo['id'] for photo in egypt['featured']], ['3','1'])
+            self.assertIsNone(view['cities'][0]['point'])
+            self.assertEqual(egypt['stories'][0]['title'],'多地故事')
+            self.assertEqual(catalog.collections(db,public)['stories'][0]['country_ids'],sorted([a,b]))
+            self.assertEqual(catalog.collections(db,public)['stories'][0]['trip_ids'],[])
+            self.assertFalse(any(link['key']=='timeline' for link in catalog.site_config(db)['navigation']))
+            catalog.write_record(db,'cities',city,{'name':'收藏位置','country_id':a,'map_lat':23.1234,
+                                 'map_lon':45.2345,'map_public':True,'featured':[1]})
+            view=travel.snapshot(db,public)
+            self.assertEqual(view['cities'][0]['point'],[45.2345,23.1234])
+            self.assertEqual(view['cities'][0]['featured'][0]['id'],'1')

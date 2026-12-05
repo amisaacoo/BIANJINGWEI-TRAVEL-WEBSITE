@@ -2,7 +2,7 @@ import { api, apiRoot, button, bytes, el, field, formValues, notify, run, saveBu
 
 import { addPhotoPicker } from './records.js';
 
-const moduleLabels = {explore:'无限影像画布', albums:'相册索引', stories:'旅行故事', world:'世界足迹', destinations:'国家档案', timeline:'旅行时间轴', about:'关于边境胃'};
+const moduleLabels = {explore:'无限影像画布', albums:'相册索引', stories:'旅行故事', world:'世界足迹', destinations:'国家档案', photobooks:'旅行画册', portraits:'人像胶卷', mosaic:'影像马赛克', about:'关于边境胃'};
 
 export async function settings(panel, refresh) {
   const state = await refresh();
@@ -18,20 +18,28 @@ export async function settings(panel, refresh) {
   }
   form.append(el('p',{class:'muted wide'}, state.heic ? '支持 HEIC、JPG、PNG 和 WebP。' : '支持 JPG、PNG 和 WebP。当前图像运行环境未安装 HEIC 解码器。'));
   const list = el('ul', {class:'row-list wide'});
-  form.append(el('h2', {class:'wide'}, '前台导航'), list);
-  function showModules() {
-    list.replaceChildren(...modules.map((item,index) => {
-      const check = el('input', {type:'checkbox', checked:item.enabled, disabled:item.key === 'explore'});
-      check.onchange = () => { item.enabled = check.checked; };
-      const up = button('上移', () => reorder(index, -1));
-      const down = button('下移', () => reorder(index, 1));
-      up.disabled = index === 0;
-      down.disabled = index === modules.length - 1;
-      return el('li', {}, el('label', {class:'check'}, check, moduleLabels[item.key]), up, down);
-    }));
+  const integrated = el('ul', {class:'row-list wide'});
+  const throughGallery = new Set(['stories','mosaic']);
+  form.append(el('h2', {class:'wide'}, '前台导航'), list,
+    el('h2',{class:'wide'},'国家长廊内容'),integrated);
+  function checkbox(item) {
+    const check = el('input', {type:'checkbox', checked:item.enabled, disabled:item.key === 'explore'});
+    check.onchange = () => { item.enabled = check.checked; };
+    return el('label', {class:'check'}, check, moduleLabels[item.key]);
   }
-  function reorder(index, direction) {
-    const target = index + direction;
+  function showModules() {
+    const ordered = modules.map((item,index)=>({item,index})).filter(({item})=>!throughGallery.has(item.key));
+    list.replaceChildren(...ordered.map(({item,index},position) => {
+      const up = button('上移', () => reorder(index, ordered[position-1].index));
+      const down = button('下移', () => reorder(index, ordered[position+1].index));
+      up.disabled = position === 0;
+      down.disabled = position === ordered.length - 1;
+      return el('li', {}, checkbox(item), up, down);
+    }));
+    integrated.replaceChildren(...modules.filter(item=>throughGallery.has(item.key))
+      .map(item=>el('li',{},checkbox(item))));
+  }
+  function reorder(index, target) {
     [modules[target], modules[index]] = [modules[index], modules[target]];
     showModules();
   }
